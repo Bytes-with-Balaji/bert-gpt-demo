@@ -1,0 +1,404 @@
+
+<h2 class="sr-only">Interactive BERT and GPT full numerical walkthrough — all 10 steps with real vector arithmetic, heatmaps, and autoregressive generation</h2>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.root{padding:1rem 0;font-family:var(--font-sans)}
+.sbar{display:flex;gap:8px;align-items:center;margin-bottom:1rem}
+.sbar input{flex:1;font-size:14px;padding:8px 12px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)}
+.rbtn{padding:8px 18px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-primary);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s}
+.rbtn:hover{background:var(--color-background-secondary)}
+.tabs{display:flex;gap:8px;margin-bottom:1rem}
+.tab{padding:6px 18px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);font-size:14px;font-weight:500;cursor:pointer;background:transparent;color:var(--color-text-secondary);transition:all .15s}
+.tab.on{background:var(--color-background-secondary);color:var(--color-text-primary);border-color:var(--color-border-primary)}
+.panel{display:none}.panel.on{display:block}
+.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:.85rem 1rem;margin-bottom:8px}
+.stitle{font-size:11px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
+.note{font-size:12px;color:var(--color-text-secondary);line-height:1.6;margin-bottom:7px}
+.formula{font-family:var(--font-mono);font-size:12px;background:var(--color-background-secondary);padding:4px 10px;border-radius:6px;margin-bottom:7px;color:var(--color-text-primary);line-height:1.7}
+.toks{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.tok{padding:3px 9px;border-radius:6px;font-size:13px;font-weight:500;border:0.5px solid}
+.tc{background:#EEEDFE;color:#3C3489;border-color:#AFA9EC}
+.ts2{background:#E1F5EE;color:#085041;border-color:#5DCAA5}
+.tw{background:var(--color-background-secondary);color:var(--color-text-primary);border-color:var(--color-border-secondary)}
+.tm{background:#FAEEDA;color:#633806;border-color:#EF9F27}
+.tg{background:#E1F5EE;color:#085041;border-color:#5DCAA5}
+.sc{overflow-x:auto;margin-bottom:5px}
+table{border-collapse:collapse;font-size:11.5px;white-space:nowrap}
+th{font-size:11px;font-weight:500;color:var(--color-text-secondary);padding:3px 5px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:center}
+td{padding:3px 4px;text-align:center;font-size:11px;font-weight:500}
+.rl{text-align:left!important;color:var(--color-text-secondary);padding-right:8px;white-space:nowrap;font-weight:400!important}
+.sr td{border-top:0.5px solid var(--color-border-tertiary);color:var(--color-text-primary)!important}
+.hc{border-radius:3px;min-width:40px;display:inline-block;text-align:center;padding:2px 3px}
+.prow{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.plbl{width:58px;font-size:12px;font-weight:500;color:var(--color-text-primary)}
+.pbw{flex:1;height:7px;background:var(--color-background-secondary);border-radius:4px;overflow:hidden}
+.pb{height:100%;border-radius:4px;transition:width .4s}
+.ppct{width:32px;text-align:right;font-size:11px;color:var(--color-text-secondary)}
+.nbtn{padding:5px 14px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-primary);font-size:12px;cursor:pointer;margin-top:5px;transition:background .15s}
+.nbtn:hover{background:var(--color-background-secondary)}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.sgc{background:var(--color-background-secondary);border-radius:8px;padding:8px 10px}
+.sgc .slbl{font-size:11px;font-weight:500;color:var(--color-text-secondary);margin-bottom:3px}
+.sgc .sval{font-size:12px;color:var(--color-text-primary)}
+</style>
+
+<div class="root">
+  <div class="sbar">
+    <input id="inp" value="The cat sat on the mat"/>
+    <button class="rbtn" onclick="init()">▶ Run Demo</button>
+  </div>
+  <div class="tabs">
+    <button class="tab on" id="tb-bert" onclick="sw('bert')">🔵 BERT — Understand</button>
+    <button class="tab" id="tb-gpt" onclick="sw('gpt')">🟢 GPT — Generate</button>
+  </div>
+  <div class="panel on" id="pb"></div>
+  <div class="panel" id="pg"></div>
+</div>
+
+<script>
+const r2=(v,d=2)=>parseFloat(v.toFixed(d));
+function seed(s){return()=>{s=Math.sin(s)*43758.5453;return s-(s|0)}}
+function sm(a){const mx=Math.max(...a),e=a.map(v=>Math.exp(v-mx)),t=e.reduce((a,b)=>a+b);return e.map(v=>r2(v/t,3))}
+function layerNorm(a){const mu=a.reduce((s,v)=>s+v,0)/a.length,sig=Math.sqrt(a.reduce((s,v)=>s+(v-mu)**2,0)/a.length+1e-5);return a.map(v=>r2((v-mu)/sig,3))}
+function relu(x){return Math.max(0,r2(x,3))}
+function dot4(a,b){return r2(a.reduce((s,v,i)=>s+v*b[i],0),3)}
+function mm(v,W){return W[0].map((_,j)=>r2(v.reduce((s,vi,i)=>s+vi*W[i][j],0),3))}
+function heatC(v,lo,hi){
+  const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));
+  let bg,fg;
+  if(t<0.5){const f=t*2;bg=`rgb(${Math.round(186+f*(55-186))},${Math.round(212+f*(138-212))},${Math.round(243+f*(238-243))})`;fg='#042C53'}
+  else{const f=(t-.5)*2;bg=`rgb(${Math.round(55+f*(12-55))},${Math.round(138+f*(68-138))},${Math.round(238+f*(124-238))})`;fg=f>.5?'#fff':'#042C53'}
+  return `<span class="hc" style="background:${bg};color:${fg}">${v.toFixed(2)}</span>`
+}
+function hc(v){return heatC(v,-1.5,1.5)}
+function hcA(v){return heatC(v,0,.65)}
+function hcN(v){return heatC(v,-2,2)}
+function tokenize(t){return t.trim().split(/\s+/).map(w=>w.replace(/[^\w']/g,''))}
+
+let WORDS=[],genBuf=[],genIdx=0;
+const GNEXT=['mat','ground','floor','carpet','soil','grass','bench'];
+const GPROBS=[0.37,0.21,0.15,0.10,0.07,0.06,0.04];
+const GCOLS=['#1D9E75','#0F6E56','#3B8BD4','#185FA5','#888780','#5F5E5A','#B4B2A9'];
+
+function sw(m){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('on'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  document.getElementById('tb-'+m).classList.add('on');
+  document.getElementById('p'+m[0]).classList.add('on');
+}
+
+function init(){
+  WORDS=tokenize(document.getElementById('inp').value);
+  genBuf=[...WORDS];genIdx=0;
+  makeBert();makeGpt();
+}
+
+function dimRow(D){return Array.from({length:D},(_,i)=>`<th>d${i}</th>`).join('')}
+function hRow(D){return Array.from({length:D},(_,i)=>`<th>h${i}</th>`).join('')}
+function emitTr(label,arr,fn){return`<tr><td class="rl">${label}</td>${arr.map(fn).join('')}</tr>`}
+
+function makeBert(){
+  const D=6,H=4;
+  const toks=['[CLS]',...WORDS,'[SEP]'];const N=toks.length;
+  const ra=seed(42),rb=seed(77),rc=seed(33),rd=seed(55);
+
+  const TE=toks.map(()=>Array.from({length:D},()=>r2(ra()*2-1,3)));
+  const PE=toks.map((_,i)=>Array.from({length:D},(_,d)=>r2(Math.sin(i/(10000**(2*d/D))),3)));
+  const SgE=toks.map(()=>Array.from({length:D},()=>r2(ra()*0.14,3)));
+  const IE=toks.map((_,i)=>TE[i].map((v,d)=>r2(v+PE[i][d]+SgE[i][d],3)));
+  const NE=IE.map(v=>layerNorm(v));
+
+  const Wq=Array.from({length:D},()=>Array.from({length:H},()=>r2(rb()*0.5-.25,3)));
+  const Wk=Array.from({length:D},()=>Array.from({length:H},()=>r2(rb()*0.5-.25,3)));
+  const Wv=Array.from({length:D},()=>Array.from({length:H},()=>r2(rb()*0.5-.25,3)));
+  const Q=NE.map(v=>mm(v,Wq)),K=NE.map(v=>mm(v,Wk)),V=NE.map(v=>mm(v,Wv));
+  const sc=Math.sqrt(H);
+  const scores=Q.map((q,i)=>K.map((k)=>r2(q.reduce((s,v,d)=>s+v*k[d],0)/sc,3)));
+  const AW=scores.map(row=>sm(row));
+
+  const H1=sm(AW[1].map(v=>r2(v*.9+rb()*.04,3)));
+  const H2=sm(AW[1].map(v=>r2(v*.5+rb()*.09,3)));
+
+  const tin=NE[1],D2=D*2;
+  const W1=Array.from({length:D},()=>Array.from({length:D2},()=>r2(rc()*0.4-.2,3)));
+  const hid=Array.from({length:D2},(_,j)=>relu(tin.reduce((s,v,i)=>s+v*W1[i][j],0)));
+  const W2=Array.from({length:D2},()=>Array.from({length:D},()=>r2(rc()*0.4-.2,3)));
+  const ffn=Array.from({length:D},(_,j)=>r2(hid.reduce((s,v,i)=>s+v*W2[i][j],0),3));
+  const ffnn=layerNorm(ffn);
+
+  const cls=NE[0];
+  const lgs=[r2(cls[0]*1.3+.25),r2(cls[1]*.8-.1)];
+  const pr=sm(lgs);
+  const senti=pr[0]>pr[1]?'Positive':'Neutral';
+
+  const tok1=toks[1]||'?';
+  const tok2=toks[2]||'?';
+
+  document.getElementById('pb').innerHTML=`
+
+<div class="card">
+<div class="stitle">Step 1 — Tokenization + Token IDs</div>
+<div class="note">WordPiece splits text → [CLS] prepended, [SEP] appended. Vocab: 30,522 tokens.</div>
+<div class="toks">${toks.map((t,i)=>`<span class="tok ${i===0?'tc':i===N-1?'ts2':'tw'}">${t} <small style="opacity:.55;font-size:10px">#${1000+i*113}</small></span>`).join('')}</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 2 — Three Embeddings → Element-wise Sum (${D}-dim; real BERT = 768)</div>
+<div class="note">Token embed (lookup table) + Positional embed (sinusoidal) + Segment embed (A/B) → summed per dimension.</div>
+<div class="formula">Final_Input = Token_Emb + Pos_Emb + Seg_Emb</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:115px">Token / Layer</th>${dimRow(D)}</tr></thead>
+<tbody>
+${toks.slice(0,4).map((t,i)=>`
+<tr><td class="rl" colspan="${D+1}" style="padding-top:6px;font-size:12px;font-weight:500;color:var(--color-text-primary)">${t}</td></tr>
+${emitTr('Token emb',TE[i],hc)}
+${emitTr('Pos emb (sinusoidal)',PE[i],v=>heatC(v,-1,1))}
+${emitTr('Seg emb',SgE[i],v=>heatC(v,-.2,.2))}
+<tr class="sr"><td class="rl" style="font-weight:500;color:var(--color-text-primary)">∑ Input vector</td>${IE[i].map(hc).join('')}</tr>
+`).join('')}
+</tbody></table></div>
+<div class="note" style="margin-top:3px">Blue = positive value, light = near zero. Each column is one learned dimension.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 3 — Layer Normalization</div>
+<div class="note">Zero-means and unit-normalises each token vector before every sub-layer. Prevents internal covariate shift in deep stacks.</div>
+<div class="formula">LN(x) = (x − μ) / √(σ²+1e-5) &nbsp;then scale by γ, shift by β (learned)</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:115px">Token</th>${dimRow(D)}<th>μ</th><th>σ</th></tr></thead>
+<tbody>
+${toks.slice(0,3).map((t,i)=>{
+  const mu=r2(IE[i].reduce((a,b)=>a+b)/D);
+  const sg=r2(Math.sqrt(IE[i].reduce((s,v)=>s+(v-mu)**2,0)/D+1e-5));
+  return`${emitTr(t+' raw',IE[i],hc).replace('</tr>',`<td style="color:var(--color-text-secondary)">${mu}</td><td style="color:var(--color-text-secondary)">${sg}</td></tr>`)}
+<tr class="sr"><td class="rl" style="color:#085041;font-weight:500">${t} normed</td>${IE[i].map(v=>hcN((v-mu)/Math.sqrt((v-mu)**2+1e-5))).join('')}<td></td><td></td></tr>`
+}).join('')}
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 4 — Q, K, V Projections for "${tok1}"</div>
+<div class="note">Normed vector × 3 learned weight matrices → 4-dim Q, K, V. Real BERT-Base: 12 heads × 64 = 768-dim.</div>
+<div class="formula">Q=${JSON.stringify(Q[1])} &nbsp;|&nbsp; K=${JSON.stringify(K[1])} &nbsp;|&nbsp; V=${JSON.stringify(V[1])}</div>
+<div class="note">Attention score <strong>"${tok1}" → "${tok2}"</strong>: &nbsp; Q·Kᵀ = ${dot4(Q[1],K[2])} &nbsp;÷ √${H} = <strong>${r2(dot4(Q[1],K[2])/sc,3)}</strong> → softmax → weight</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:90px">Vector</th>${hRow(H)}</tr></thead>
+<tbody>
+${emitTr('Q ['+tok1+']',Q[1],v=>heatC(v,-.8,.8))}
+${emitTr('K ['+tok1+']',K[1],v=>heatC(v,-.8,.8))}
+${emitTr('V ['+tok1+']',V[1],v=>heatC(v,-.8,.8))}
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 5 — Bidirectional Attention Matrix &nbsp; softmax(QKᵀ / √${H})</div>
+<div class="note">Every token attends to every other token in BOTH directions. Row i = weights token i assigns to all tokens. Each row sums to 1.0.</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:60px"></th>${toks.map(t=>`<th style="max-width:50px;overflow:hidden">${t}</th>`).join('')}</tr></thead>
+<tbody>${AW.map((row,i)=>`<tr><td class="rl">${toks[i]}</td>${row.map(hcA).join('')}</tr>`).join('')}</tbody>
+</table></div>
+<div class="note" style="margin-top:4px">Diagonal ≠ always max. "sat" may attend strongest to "cat" or "mat" depending on learned weights — context wins over self.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 6 — Multi-Head Attention (2 heads shown for "${tok1}")</div>
+<div class="note">Each head learns a different relationship pattern. Outputs concatenated then projected. BERT-Base: 12 heads, each 64-dim.</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:80px">Head</th>${toks.map(t=>`<th style="max-width:50px">${t}</th>`).join('')}<th>Focus</th></tr></thead>
+<tbody>
+<tr><td class="rl">Head 1</td>${H1.map(hcA).join('')}<td style="font-size:11px;color:var(--color-text-secondary);padding-left:6px">Syntax / grammar</td></tr>
+<tr><td class="rl">Head 2</td>${H2.map(hcA).join('')}<td style="font-size:11px;color:var(--color-text-secondary);padding-left:6px">Semantic meaning</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 7 — Feed-Forward Network on "${tok1}"</div>
+<div class="note">Per-token: Linear(${D}→${D*2}) + ReLU → Linear(${D*2}→${D}) → LayerNorm. Real BERT: 768→3072→768. Same weights, every position.</div>
+<div class="formula">FFN(x) = ReLU(x·W₁)·W₂ → residual add → LayerNorm</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:120px">Stage</th>${dimRow(D)}</tr></thead>
+<tbody>
+${emitTr('Input (normed)',NE[1],hcN)}
+${emitTr('After FFN',ffn,hc)}
+<tr class="sr"><td class="rl" style="color:#085041;font-weight:500">After LayerNorm</td>${ffnn.map(hcN).join('')}</tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 8 — Training: Masked Language Modeling (MLM)</div>
+<div class="note">15% of tokens randomly masked. Model predicts originals from full bidirectional context. 80% [MASK], 10% random word, 10% unchanged.</div>
+<div class="toks">${toks.map((t,i)=>{const m=i===2;return`<span class="tok ${m?'tm':i===0?'tc':i===N-1?'ts2':'tw'}">${m?'[MASK]':t}</span>`}).join('')}</div>
+<div class="note" style="margin-top:5px">→ Predict: <strong>"${tok2}"</strong> &nbsp;|&nbsp; Loss = −log P("${tok2}" | all context) &nbsp;|&nbsp; Backprop updates all 110M weights. NSP also trains sentence-pair coherence.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 9 — Task Head (Sentiment, fine-tuned)</div>
+<div class="note">[CLS] final vector → Linear(${D}→2) → Softmax. Only task head + last layers updated during fine-tuning (LR = 2e-5).</div>
+<div class="formula">[CLS] = ${JSON.stringify(cls)} → logits = [${lgs.join(', ')}] → softmax</div>
+${['Positive','Neutral'].map((l,i)=>`<div class="prow"><div class="plbl">${l}</div><div class="pbw"><div class="pb" style="width:${Math.round(pr[i]*100)}%;background:${GCOLS[i]}"></div></div><div class="ppct">${Math.round(pr[i]*100)}%</div></div>`).join('')}
+<div class="note" style="margin-top:5px">Prediction: <strong>${senti}</strong>. Same pre-trained BERT, different task heads for 30+ NLP tasks.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 10 — BERT Hyperparameters</div>
+<div class="sc"><table style="width:100%">
+<thead><tr><th style="text-align:left">Parameter</th><th>BERT-Base</th><th>BERT-Large</th></tr></thead>
+<tbody>${[['Vocab size','30,522','30,522'],['Hidden size','768','1,024'],['Layers (L)','12','24'],['Attention heads','12','16'],['FFN dim','3,072','4,096'],['Max tokens','512','512'],['Parameters','110M','340M'],['Pre-train LR','1e-4 (warmup)','1e-4 (warmup)'],['Fine-tune LR','2e-5 – 5e-5','2e-5 – 5e-5'],['Optimizer','Adam β₁=0.9','Adam β₁=0.9'],['Corpus','Wikipedia+Books 16GB','Wikipedia+Books 16GB']].map(([k,a,b])=>`<tr><td class="rl">${k}</td><td style="text-align:center;font-weight:500;color:var(--color-text-primary)">${a}</td><td style="text-align:center;font-weight:500;color:#085041">${b}</td></tr>`).join('')}
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Summary: Encoder vs Decoder</div>
+<div class="sc"><table style="width:100%">
+<thead><tr><th style="text-align:left">Feature</th><th>BERT</th><th>GPT</th></tr></thead>
+<tbody>${[['Architecture','Encoder only','Decoder only'],['Context','Bidirectional (full)','Left-to-right only'],['Pre-training','MLM + NSP','Causal LM (CLM)'],['Position emb','Sinusoidal (fixed)','Learned'],['Segment emb','Yes (A/B)','No'],['Typical tasks','Classification, NER, QA','Generation, completion'],['Special tokens','[CLS][SEP][MASK]','None required'],['Attention mask','None (full)','Causal (lower-tri)']].map(([k,a,b])=>`<tr><td class="rl">${k}</td><td style="text-align:center;font-size:12px;color:var(--color-text-primary)">${a}</td><td style="text-align:center;font-size:12px;color:#085041">${b}</td></tr>`).join('')}
+</tbody></table></div>
+</div>`;
+}
+
+function makeGpt(){
+  const D=6,H=4;
+  const W2=WORDS;const N=W2.length;
+  const ra=seed(88),rb=seed(66),rc=seed(22);
+
+  const TE=W2.map(()=>Array.from({length:D},()=>r2(ra()*2-1,3)));
+  const PE=W2.map((_,i)=>Array.from({length:D},(_,d)=>r2(Math.sin(i/(10000**(2*d/D))),3)));
+  const IE=W2.map((_,i)=>TE[i].map((v,d)=>r2(v+PE[i][d],3)));
+  const NE=IE.map(v=>layerNorm(v));
+
+  const Wq=Array.from({length:D},()=>Array.from({length:H},()=>r2(rb()*0.5-.25,3)));
+  const Wk=Array.from({length:D},()=>Array.from({length:H},()=>r2(rb()*0.5-.25,3)));
+  const Q=NE.map(v=>mm(v,Wq)),K=NE.map(v=>mm(v,Wk));
+  const sc=Math.sqrt(H);
+  const rawScores=Q.map((q,i)=>K.map((k,j)=>j>i?null:r2(q.reduce((s,v,d)=>s+v*k[d],0)/sc,3)));
+  const AW=rawScores.map((row,i)=>{const vals=row.map(v=>v===null?-1e9:v);const s=sm(vals);return row.map((v,j)=>v===null?null:s[j])});
+
+  const tin=NE[N-1],D2=D*2;
+  const W1m=Array.from({length:D},()=>Array.from({length:D2},()=>r2(rc()*0.4-.2,3)));
+  const hid=Array.from({length:D2},(_,j)=>relu(tin.reduce((s,v,i)=>s+v*W1m[i][j],0)));
+  const W2m=Array.from({length:D2},()=>Array.from({length:D},()=>r2(rc()*0.4-.2,3)));
+  const ffn=Array.from({length:D},(_,j)=>r2(hid.reduce((s,v,i)=>s+v*W2m[i][j],0),3));
+  const ffnn=layerNorm(ffn);
+
+  const sortedPreds=[...GNEXT.map((w,i)=>({w,p:GPROBS[i]}))].sort((a,b)=>b.p-a.p);
+  const lastW=W2[N-1]||'?';
+
+  document.getElementById('pg').innerHTML=`
+
+<div class="card">
+<div class="stitle">Step 1 — BPE Tokenization (no [CLS] / [SEP])</div>
+<div class="note">Byte-Pair Encoding. No sentence boundary tokens — pure left-to-right language model. Vocab: 50,257 (GPT-2).</div>
+<div class="toks">${W2.map((w,i)=>`<span class="tok tw">${w} <small style="opacity:.55;font-size:10px">#${500+i*97}</small></span>`).join('')}</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 2 — Token + Position Embeddings Only (No Segment)</div>
+<div class="note">No segment embedding — GPT is not trained on sentence pairs. GPT-2+ uses <em>learned</em> positional embeddings (not sinusoidal).</div>
+<div class="formula">Input = Token_Emb + Pos_Emb &nbsp; (Seg_Emb = absent)</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:115px">Token / Layer</th>${dimRow(D)}</tr></thead>
+<tbody>${W2.slice(0,4).map((w,i)=>`
+<tr><td class="rl" colspan="${D+1}" style="padding-top:6px;font-size:12px;font-weight:500;color:var(--color-text-primary)">${w}</td></tr>
+${emitTr('Token emb',TE[i],hc)}
+${emitTr('Pos emb (learned)',PE[i],v=>heatC(v,-1,1))}
+<tr class="sr"><td class="rl" style="font-weight:500;color:var(--color-text-primary)">∑ Input vector</td>${IE[i].map(hc).join('')}</tr>
+`).join('')}</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 3 — Pre-Layer Norm (GPT-2 uses Pre-LN, not Post-LN)</div>
+<div class="note">BERT applies LayerNorm after attention (Post-LN). GPT-2 applies it before (Pre-LN) — better gradient flow through 12–96 layers.</div>
+<div class="formula">x̂ = LayerNorm(x) → CausalAttn(x̂) → x + output</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:115px">Token</th>${dimRow(D)}<th>μ</th><th>σ</th></tr></thead>
+<tbody>${W2.slice(0,2).map((w,i)=>{
+  const mu=r2(IE[i].reduce((a,b)=>a+b)/D);
+  const sg=r2(Math.sqrt(IE[i].reduce((s,v)=>s+(v-mu)**2,0)/D+1e-5));
+  return`${emitTr(w+' raw',IE[i],hc).replace('</tr>',`<td style="color:var(--color-text-secondary)">${mu}</td><td style="color:var(--color-text-secondary)">${sg}</td></tr>`)}
+<tr class="sr"><td class="rl" style="color:#085041;font-weight:500">${w} normed</td>${NE[i].map(hcN).join('')}<td></td><td></td></tr>`}).join('')}</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 4 — Causal (Lower-Triangular) Attention Mask</div>
+<div class="note">Token at position i sees only positions ≤ i. Future positions set to −∞ → softmax gives 0. This is what makes GPT generative.</div>
+<div class="formula">score[i,j] = Q·Kᵀ/√d if j ≤ i, else −∞ &nbsp;→ softmax &nbsp;→ weight</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:60px"></th>${W2.map(w=>`<th style="max-width:50px">${w}</th>`).join('')}</tr></thead>
+<tbody>${AW.map((row,i)=>`<tr><td class="rl">${W2[i]}</td>${row.map((v,j)=>v===null?`<td><span class="hc" style="background:#FBEAF0;color:#993556">−∞</span></td>`:`<td>${hcA(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+</table></div>
+<div class="note" style="margin-top:4px">Last token row is used to predict the next token. It sees all prior tokens but no future ones.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 5 — Multi-Head Causal Attention (2 heads for "${lastW}")</div>
+<div class="note">Same structure as BERT but masking enforced. GPT-2: 12 heads, 64-dim each. GPT-3: 96 heads, 128-dim each.</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:80px">Head</th>${W2.map(w=>`<th>${w}</th>`).join('')}<th>Focus</th></tr></thead>
+<tbody>
+<tr><td class="rl">Head 1</td>${AW[N-1].map((v,j)=>v===null?`<td><span class="hc" style="background:#FBEAF0;color:#993556">−∞</span></td>`:`<td>${hcA(v)}</td>`).join('')}<td style="font-size:11px;color:var(--color-text-secondary);padding-left:6px">Recency / local</td></tr>
+<tr><td class="rl">Head 2</td>${AW[N-1].map((v,j)=>v===null?`<td><span class="hc" style="background:#FBEAF0;color:#993556">−∞</span></td>`:`<td>${hcA(r2(v*.6+ra()*.06,3))}</td>`).join('')}<td style="font-size:11px;color:var(--color-text-secondary);padding-left:6px">Semantic pattern</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 6 — FFN on Last Token "${lastW}"</div>
+<div class="note">Only the last token's output is used for next-token prediction. GPT-2: 768→3072→768. GPT-3: 12288→49152→12288.</div>
+<div class="formula">FFN(x) = ReLU(x·W₁)·W₂ → residual add → LayerNorm → lm_head</div>
+<div class="sc"><table>
+<thead><tr><th style="text-align:left;min-width:120px">Stage</th>${dimRow(D)}</tr></thead>
+<tbody>
+${emitTr('Input (normed)',NE[N-1],hcN)}
+${emitTr('After FFN',ffn,hc)}
+<tr class="sr"><td class="rl" style="color:#085041;font-weight:500">After LayerNorm</td>${ffnn.map(hcN).join('')}</tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 7 — LM Head → Softmax → Next Token Probabilities</div>
+<div class="note">Last token's final vector × W_vocab (${D}×50,257) → softmax. GPT never retrieves — it computes probabilities fresh every forward pass.</div>
+<div class="formula">p_i = exp(h·w_i) / Σ exp(h·w_j) &nbsp; Temperature T=1.0 (greedy selection)</div>
+${sortedPreds.map((item,i)=>`<div class="prow"><div class="plbl">"${item.w}"</div><div class="pbw"><div class="pb" style="width:${Math.round(item.p*100)}%;background:${GCOLS[i]}"></div></div><div class="ppct">${Math.round(item.p*100)}%</div></div>`).join('')}
+<div class="note" style="margin-top:5px">Selected: <strong>"${sortedPreds[0].w}"</strong>. T&gt;1 → more creative, T→0 → fully deterministic. Top-p sampling adds diversity without full random.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 8 — Training: Causal Language Modeling (CLM)</div>
+<div class="note">Predict EVERY next token from all prior tokens in a single forward pass. No masking needed — the causal mask handles it. Fully self-supervised.</div>
+<div class="formula">Loss = −(1/N) Σ_{i=1}^{N} log P(token_i | token_{1..i-1})</div>
+<div class="toks">${[...W2.slice(0,-1),'→',W2[N-1]].map((w,i)=>`<span class="tok ${i>=W2.length-1?'tg':'tw'}">${w}</span>`).join('')}</div>
+<div class="note" style="margin-top:5px">Unlike BERT (15% masked), CLM predicts every next token → more training signal per example.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 9 — Autoregressive Generation Loop</div>
+<div class="note">Predicted token appended → full forward pass runs again through all decoder layers. Each step = one complete inference.</div>
+<div id="gr" style="margin-bottom:8px"></div>
+<button class="nbtn" onclick="addTok()">+ Generate next token ↻</button>
+<div class="note" style="margin-top:6px">Temperature and top-p sampling happen here. Stop when EOS token or max_length reached.</div>
+</div>
+
+<div class="card">
+<div class="stitle">Step 10 — GPT Hyperparameters</div>
+<div class="sc"><table style="width:100%">
+<thead><tr><th style="text-align:left">Parameter</th><th>GPT-2 (124M)</th><th>GPT-3 (175B)</th></tr></thead>
+<tbody>${[['Vocab size','50,257','50,257'],['Hidden size','768','12,288'],['Layers','12','96'],['Attention heads','12','96'],['Context window','1,024 tokens','4,096 tokens'],['FFN dim','3,072','49,152'],['Parameters','124M','175B'],['Corpus','WebText 40GB','CommonCrawl 570GB'],['Learning rate','2.5e-4','6e-5'],['LR schedule','Cosine decay','Cosine decay'],['Optimizer','Adam','Adam'],['Position emb','Learned','Learned'],['Objective','Causal LM (CLM)','Causal LM (CLM)']].map(([k,a,b])=>`<tr><td class="rl">${k}</td><td style="text-align:center;font-weight:500;color:var(--color-text-primary)">${a}</td><td style="text-align:center;font-weight:500;color:#085041">${b}</td></tr>`).join('')}
+</tbody></table></div>
+</div>`;
+
+  renderGen();
+}
+
+function renderGen(){
+  const el=document.getElementById('gr');if(!el)return;
+  const orig=WORDS.length;
+  el.innerHTML=`<div class="toks">${genBuf.map((t,i)=>`<span class="tok ${i>=orig?'tg':'tw'}">${t}</span>`).join('')}</div>`;
+}
+
+function addTok(){
+  const w=GNEXT[genIdx%GNEXT.length];
+  genBuf.push(w);genIdx++;
+  renderGen();
+}
+
+window.addEventListener('load',init);
+</script>
